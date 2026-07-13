@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOUL</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+  }
+
+  /* ---------- START SCREEN ---------- */
+  #start-screen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 36px;
+    background: #000;
+    z-index: 10;
+    transition: opacity 0.6s ease;
+  }
+
+  #start-screen.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .start-label {
+    color: #fff;
+    letter-spacing: 6px;
+    font-size: 13px;
+    text-transform: uppercase;
+    opacity: 0.55;
+  }
+
+  #soul-button {
+    position: relative;
+    width: 48px;
+    height: 42px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.15s ease;
+  }
+
+  #soul-button:hover { transform: scale(1.15); }
+  #soul-button:active { transform: scale(0.92); }
+
+  .start-hint {
+    color: #ffffff;
+    opacity: 0.35;
+    font-size: 11px;
+    letter-spacing: 2px;
+  }
+
+  /* ---------- STAGE ---------- */
+  #stage {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #stage.active { display: flex; }
+
+  .field {
+    position: relative;
+    width: min(80vmin, 520px);
+    height: min(80vmin, 520px);
+  }
+
+  /* radiating burst rays */
+  .rays {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+  }
+
+  .ray {
+    position: absolute;
+    width: 2px;
+    height: 0;
+    background: linear-gradient(to top, rgba(255,255,255,0), rgba(255,255,255,0.9));
+    top: 50%;
+    left: 50%;
+    transform-origin: bottom center;
+  }
+
+  /* generic pixel-soul wrapper: centered via translate(-50%,-50%) on top:left:50% */
+  .soul {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0;
+    z-index: 5;
+  }
+
+  .pixel-heart {
+    position: absolute;
+    top: 0;
+    left: 0;
+    background: transparent;
+  }
+
+  .soul-glow {
+    position: absolute;
+    inset: -60%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,20,50,0.55) 0%, rgba(255,20,50,0) 70%);
+    z-index: 4;
+    opacity: 0;
+  }
+
+  /* battle box */
+  .box {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 46px;
+    height: 46px;
+    border: 3px solid #fff;
+    transform: translate(-50%, -50%) rotate(45deg) scale(0);
+    opacity: 0;
+    box-shadow: 0 0 14px rgba(255,255,255,0.5);
+    z-index: 6;
+  }
+
+  /* flash */
+  .flash {
+    position: fixed;
+    inset: 0;
+    background: #fff;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 20;
+  }
+
+  .caption {
+    position: absolute;
+    bottom: -12%;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #fff;
+    font-size: 13px;
+    letter-spacing: 3px;
+    opacity: 0;
+    white-space: nowrap;
+    transition: opacity 0.6s ease;
+  }
+
+  .caption.show { opacity: 0.55; }
+
+  .replay-hint {
+    position: fixed;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #fff;
+    opacity: 0;
+    font-size: 11px;
+    letter-spacing: 2px;
+    z-index: 15;
+    cursor: pointer;
+    transition: opacity 0.4s ease;
+  }
+
+  .replay-hint.show { opacity: 0.4; }
+  .replay-hint.show:hover { opacity: 0.8; }
+
+  /* ---------- ANIMATION STATES ---------- */
+
+  .field.step-appear .soul.soul-main {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+    transition: transform 0.35s cubic-bezier(.2,1.6,.4,1), opacity 0.25s ease;
+  }
+
+  .field.step-appear .soul-glow {
+    opacity: 1;
+    transition: opacity 0.35s ease;
+  }
+
+  .field.step-burst .rays {
+    opacity: 1;
+    animation: rays-fade 0.5s ease-out forwards;
+  }
+
+  .field.step-burst .ray {
+    animation: ray-shoot 0.5s ease-out forwards;
+  }
+
+  @keyframes ray-shoot {
+    0% { height: 0; opacity: 1; }
+    70% { height: 150px; opacity: 0.8; }
+    100% { height: 180px; opacity: 0; }
+  }
+
+  @keyframes rays-fade {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  .field.step-box .box {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(45deg) scale(1);
+    transition: transform 0.5s cubic-bezier(.34,1.56,.64,1), opacity 0.15s ease;
+  }
+
+  .field.step-settle .box {
+    transform: translate(-50%, -50%) rotate(0deg) scale(2.1);
+    transition: transform 0.55s cubic-bezier(.22,1,.36,1);
+  }
+
+  .field.step-settle .soul-glow {
+    opacity: 0.5;
+    transition: opacity 0.4s ease 0.2s;
+  }
+
+  .field.step-boxidle .box {
+    animation: box-idle-glow 1.4s ease-in-out infinite;
+  }
+
+  @keyframes box-idle-glow {
+    0%, 100% { box-shadow: 0 0 10px rgba(255,255,255,0.35); }
+    50% { box-shadow: 0 0 22px rgba(255,255,255,0.65); }
+  }
+
+  /* box dissolves away */
+  .field.step-dissolve .box {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(0deg) scale(2.6);
+    transition: transform 0.5s ease, opacity 0.45s ease;
+  }
+
+  .field.step-dissolve .soul-glow {
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+
+  /* orbit souls pop in individually via .show class added in JS */
+  .soul.orbit-soul.show {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+    transition: transform 0.4s cubic-bezier(.2,1.7,.35,1), opacity 0.3s ease;
+  }
+
+  .soul.pulse {
+    animation: idle-pulse 1.6s ease-in-out infinite;
+  }
+
+  @keyframes idle-pulse {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    50% { transform: translate(-50%, -50%) scale(1.1); }
+  }
+
+  /* whole field fades out before the final text screen */
+  .field.fadeout {
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+
+  /* ---------- FINAL TEXT + ROW SCREEN ---------- */
+  #final-screen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 44px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.6s ease;
+    z-index: 8;
+  }
+
+  #final-screen.show {
+    opacity: 1;
+  }
+
+  .final-text {
+    color: #fff;
+    font-size: clamp(20px, 5vw, 34px);
+    letter-spacing: 4px;
+    font-weight: bold;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.6s ease, transform 0.6s ease;
+    text-align: center;
+  }
+
+  .final-text.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .final-row {
+    display: flex;
+    align-items: center;
+    gap: clamp(10px, 3vw, 26px);
+  }
+
+  .row-heart {
+    opacity: 0;
+    transform: scale(0);
+    transition: opacity 0.35s ease, transform 0.35s cubic-bezier(.2,1.7,.35,1);
+  }
+
+  .row-heart.show {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  /* the red soul drops out of the row like it's giving up */
+  .row-heart.fall {
+    transition: transform 0.85s cubic-bezier(.55,0,.85,.35), opacity 0.6s ease 0.35s;
+    transform: translateY(70vh) rotate(35deg);
+    opacity: 0;
+  }
+
+  /* everything else in the row/text quickly steps aside */
+  .row-heart.fade-out,
+  .final-text.fade-out {
+    opacity: 0 !important;
+    transition: opacity 0.35s ease;
+  }
+
+  /* ---------- SOUL SHOWCASE (one soul + name at a time) ---------- */
+  #showcase {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+    z-index: 9;
+  }
+
+  #showcase.show { opacity: 1; }
+
+  .showcase-heart {
+    opacity: 0;
+    transform: scale(0);
+    transition: opacity 0.3s ease, transform 0.3s cubic-bezier(.2,1.7,.35,1);
+  }
+
+  .showcase-heart.show {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .showcase-label {
+    color: #fff;
+    font-size: 15px;
+    letter-spacing: 5px;
+    text-transform: uppercase;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+
+  .showcase-label.show {
+    opacity: 0.85;
+    transform: translateY(0);
+  }
+</style>
+</head>
+<body>
+
+  <!-- START SCREEN -->
+  <div id="start-screen">
+    <div class="start-label">Undertale · SOUL</div>
+    <button id="soul-button" aria-label="Начать"></button>
+    <div class="start-hint">нажми на сердце</div>
+  </div>
+
+  <!-- STAGE -->
+  <div id="stage">
+    <div class="field" id="field">
+      <div class="soul-glow"></div>
+      <div class="rays" id="rays"></div>
+      <div class="box"></div>
+      <!-- souls injected here by JS -->
+      <div class="caption" id="caption">ДАЖЕ ОСКОЛКИ ДУШИ ПОМНЯТ СЕБЯ.</div>
+    </div>
+  </div>
+
+  <!-- FINAL TEXT + ROW SCREEN -->
+  <div id="final-screen">
+    <div class="final-text" id="final-text">I ALWAYS BEEN</div>
+    <div class="final-row" id="final-row"></div>
+  </div>
+
+  <!-- ONE-BY-ONE SOUL SHOWCASE -->
+  <div id="showcase">
+    <div class="showcase-heart" id="showcase-heart"></div>
+    <div class="showcase-label" id="showcase-label"></div>
+  </div>
+
+  <div class="replay-hint" id="replay">нажми, чтобы повторить</div>
+
+  <div class="flash" id="flash"></div>
+
+<script>
+  /* ---------- pixel heart bitmap (8 wide x 7 tall), classic blocky Undertale-style ---------- */
+  const HEART_PIXELS = [
+    [1,0],[2,0],[5,0],[6,0],
+    [0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],
+    [0,2],[1,2],[2,2],[3,2],[4,2],[5,2],[6,2],[7,2],
+    [0,3],[1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[7,3],
+    [1,4],[2,4],[3,4],[4,4],[5,4],[6,4],
+    [2,5],[3,5],[4,5],[5,5],
+    [3,6],[4,6]
+  ];
+  const HEART_W = 8, HEART_H = 7;
+
+  function buildPixelHeart(color, unit) {
+    const wrap = document.createElement('div');
+    wrap.style.position = 'relative';
+    wrap.style.width = (HEART_W * unit) + 'px';
+    wrap.style.height = (HEART_H * unit) + 'px';
+
+    const px = document.createElement('div');
+    px.className = 'pixel-heart';
+    px.style.width = unit + 'px';
+    px.style.height = unit + 'px';
+    px.style.boxShadow = HEART_PIXELS
+      .map(([x, y]) => `${x * unit}px ${y * unit}px 0 0 ${color}`)
+      .join(',');
+    wrap.appendChild(px);
+    return wrap;
+  }
+
+  /* draw the button's static pixel heart */
+  (function initButtonHeart() {
+    const btn = document.getElementById('soul-button');
+    const heart = buildPixelHeart('#ff0033', 6);
+    heart.style.filter = 'drop-shadow(0 0 6px rgba(255,0,40,0.85))';
+    heart.style.animation = 'idle-pulse-btn 1.6s ease-in-out infinite';
+    heart.style.transformOrigin = 'center';
+    btn.appendChild(heart);
+
+    const style = document.createElement('style');
+    style.textContent = `
+      @keyframes idle-pulse-btn {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.1); }
+      }
+    `;
+    document.head.appendChild(style);
+  })();
+
+  /* ---------- stage setup ---------- */
+  const startScreen = document.getElementById('start-screen');
+  const soulButton   = document.getElementById('soul-button');
+  const stage        = document.getElementById('stage');
+  const field        = document.getElementById('field');
+  const rays         = document.getElementById('rays');
+  const flash        = document.getElementById('flash');
+  const replay       = document.getElementById('replay');
+  const caption      = document.getElementById('caption');
+
+  const RAY_COUNT = 16;
+  for (let i = 0; i < RAY_COUNT; i++) {
+    const ray = document.createElement('div');
+    ray.className = 'ray';
+    const angle = (360 / RAY_COUNT) * i;
+    ray.style.transform = `translate(-50%, -100%) rotate(${angle}deg)`;
+    ray.style.animationDelay = (Math.random() * 0.05) + 's';
+    rays.appendChild(ray);
+  }
+
+  /* the 6 other Undertale souls: Kindness, Justice, Bravery, Perseverance, Integrity, Patience */
+  /* angle in degrees: 0 = right, -90 = top, going clockwise (screen coords) */
+  const ORBIT_RADIUS = 35; // percent of field
+  const OTHER_SOULS = [
+    { color: '#3ddc46', angle: -90,  name: 'KINDNESS'     }, // Kindness
+    { color: '#ffe645', angle: -30,  name: 'JUSTICE'      }, // Justice
+    { color: '#ff7c1c', angle: 30,   name: 'BRAVERY'      }, // Bravery
+    { color: '#a559d6', angle: 90,   name: 'PERSEVERANCE' }, // Perseverance
+    { color: '#2a3ad1', angle: 150,  name: 'INTEGRITY'    }, // Integrity
+    { color: '#4ad9ff', angle: 210,  name: 'PATIENCE'     }  // Patience
+  ];
+
+  let mainSoulEl = null;
+  const orbitEls = [];
+  let rotateRAF = null;
+
+  function angleToPos(angleDeg, radius) {
+    const rad = angleDeg * Math.PI / 180;
+    return [50 + radius * Math.cos(rad), 50 + radius * Math.sin(rad)];
+  }
+
+  function buildStageSouls() {
+    // remove any previous
+    field.querySelectorAll('.soul').forEach(el => el.remove());
+    orbitEls.length = 0;
+
+    // main red soul (Determination), centered
+    const mainWrap = document.createElement('div');
+    mainWrap.className = 'soul soul-main';
+    const mainHeart = buildPixelHeart('#ff0033', 5);
+    mainHeart.style.filter = 'drop-shadow(0 0 8px rgba(255,0,40,0.8))';
+    mainWrap.appendChild(mainHeart);
+    field.appendChild(mainWrap);
+    mainSoulEl = mainWrap;
+
+    // orbit souls, hidden initially
+    OTHER_SOULS.forEach(s => {
+      const wrap = document.createElement('div');
+      wrap.className = 'soul orbit-soul';
+      wrap.dataset.angle = s.angle;
+      const [x, y] = angleToPos(s.angle, ORBIT_RADIUS);
+      wrap.style.left = x + '%';
+      wrap.style.top = y + '%';
+      const heart = buildPixelHeart(s.color, 4);
+      heart.style.filter = `drop-shadow(0 0 6px ${s.color})`;
+      wrap.appendChild(heart);
+      field.appendChild(wrap);
+      orbitEls.push(wrap);
+    });
+  }
+
+  function startOrbitRotation(durationMs, onDone) {
+    const startTime = performance.now();
+    const degPerMs = 360 / 2200; // full rotation ~2.2s
+
+    function frame(now) {
+      const elapsed = now - startTime;
+      const offset = elapsed * degPerMs;
+      orbitEls.forEach(el => {
+        const base = parseFloat(el.dataset.angle);
+        const [x, y] = angleToPos(base + offset, ORBIT_RADIUS);
+        el.style.left = x + '%';
+        el.style.top = y + '%';
+      });
+      if (elapsed < durationMs) {
+        rotateRAF = requestAnimationFrame(frame);
+      } else if (onDone) {
+        onDone();
+      }
+    }
+    rotateRAF = requestAnimationFrame(frame);
+  }
+
+  /* build the final horizontal row: 6 souls + red soul in the middle */
+  const finalRow = document.getElementById('final-row');
+  const finalText = document.getElementById('final-text');
+  const finalScreen = document.getElementById('final-screen');
+
+  function buildFinalRow() {
+    finalRow.innerHTML = '';
+    const leftHalf = OTHER_SOULS.slice(0, 3);
+    const rightHalf = OTHER_SOULS.slice(3, 6);
+    const order = [...leftHalf, { color: '#ff0033', main: true }, ...rightHalf];
+
+    return order.map(s => {
+      const item = document.createElement('div');
+      item.className = 'row-heart';
+      const heart = buildPixelHeart(s.color, s.main ? 5 : 4);
+      heart.style.filter = `drop-shadow(0 0 6px ${s.color})`;
+      item.appendChild(heart);
+      finalRow.appendChild(item);
+      return item;
+    });
+  }
+
+  /* ---------- one-by-one soul showcase ---------- */
+  const showcase       = document.getElementById('showcase');
+  const showcaseHeart  = document.getElementById('showcase-heart');
+  const showcaseLabel  = document.getElementById('showcase-label');
+
+  const delay = (ms, id) => new Promise(resolve => {
+    setTimeout(() => resolve(), ms);
+  });
+
+  async function runShowcase(id) {
+    showcase.classList.add('show');
+
+    const SHOWCASE_SOULS = [
+      ...OTHER_SOULS,
+      { color: '#ff0033', name: 'DETERMINATION' }
+    ];
+
+    for (const s of SHOWCASE_SOULS) {
+      if (id !== runId) return; // aborted by a replay click
+
+      showcaseHeart.innerHTML = '';
+      const heart = buildPixelHeart(s.color, 6);
+      heart.style.filter = `drop-shadow(0 0 8px ${s.color})`;
+      showcaseHeart.appendChild(heart);
+      showcaseLabel.textContent = s.name;
+      showcaseLabel.style.color = s.color;
+      showcaseLabel.style.textShadow = `0 0 8px ${s.color}66`;
+
+      // heart pops in first...
+      showcaseHeart.classList.add('show');
+
+      await delay(1200);
+      if (id !== runId) return;
+
+      // ...then the label fades in beneath it
+      showcaseLabel.classList.add('show');
+
+      await delay(950);
+      if (id !== runId) return;
+
+      // pop out
+      showcaseHeart.classList.remove('show');
+      showcaseLabel.classList.remove('show');
+
+      await delay(350);
+      if (id !== runId) return;
+    }
+
+    if (id !== runId) return;
+    replay.classList.add('show');
+  }
+
+  let runId = 0;
+
+  function resetField() {
+    runId++;
+    if (rotateRAF) cancelAnimationFrame(rotateRAF);
+    field.className = 'field';
+    caption.classList.remove('show');
+    finalScreen.classList.remove('show');
+    finalText.classList.remove('show', 'fade-out');
+    finalRow.innerHTML = '';
+    showcase.classList.remove('show');
+    showcaseHeart.classList.remove('show');
+    showcaseLabel.classList.remove('show');
+    void field.offsetWidth; // reflow
+    buildStageSouls();
+    return runId;
+  }
+
+  function playAnimation() {
+    const id = resetField();
+    stage.classList.add('active');
+    replay.classList.remove('show');
+
+    // 1. white flash
+    flash.style.transition = 'opacity 0.08s ease';
+    flash.style.opacity = '0.9';
+    setTimeout(() => {
+      flash.style.transition = 'opacity 0.35s ease';
+      flash.style.opacity = '0';
+    }, 90);
+
+    // 2. red soul appears
+    setTimeout(() => field.classList.add('step-appear'), 150);
+
+    // 3. burst rays
+    setTimeout(() => field.classList.add('step-burst'), 320);
+
+    // 4. box forms (diamond) at center
+    setTimeout(() => field.classList.add('step-box'), 620);
+
+    // 5. box rotates + expands into a frame around the soul
+    setTimeout(() => field.classList.add('step-settle'), 1050);
+
+    // 6. box idles briefly, holding the soul
+    setTimeout(() => field.classList.add('step-boxidle'), 1650);
+
+    // 7. box dissolves away
+    setTimeout(() => field.classList.add('step-dissolve'), 1950);
+
+    // 8. the other souls appear one by one around the red soul
+    const startDelay = 2250;
+    const stagger = 260;
+    orbitEls.forEach((el, i) => {
+      setTimeout(() => el.classList.add('show'), startDelay + i * stagger);
+    });
+    const allAppearedAt = startDelay + (orbitEls.length - 1) * stagger + 400;
+
+    // 9. red soul pulses gently while the others begin to orbit it
+    const rotateStartAt = allAppearedAt + 300;
+    setTimeout(() => {
+      if (id !== runId) return;
+      mainSoulEl.classList.add('pulse');
+      const ROTATE_MS = 2600;
+      startOrbitRotation(ROTATE_MS, () => {
+        if (id !== runId) return;
+        // 10. everything fades out
+        field.classList.add('fadeout');
+
+        setTimeout(() => {
+          if (id !== runId) return;
+          stage.classList.remove('active');
+
+          // 11. final text appears
+          finalScreen.classList.add('show');
+          setTimeout(() => { if (id === runId) finalText.classList.add('show'); }, 200);
+
+          // 12. souls appear in a row, red in the middle
+          setTimeout(() => {
+            if (id !== runId) return;
+            const items = buildFinalRow();
+            const redItem = items[3]; // middle item is the red soul
+            items.forEach((item, i) => {
+              setTimeout(() => { if (id === runId) item.classList.add('show'); }, i * 90);
+            });
+
+            // 13. hold, then the red soul falls down and everything else fades
+            const holdAt = items.length * 90 + 900;
+            setTimeout(() => {
+              if (id !== runId) return;
+              finalText.classList.add('fade-out');
+              items.forEach(item => { if (item !== redItem) item.classList.add('fade-out'); });
+              redItem.classList.add('fall');
+
+              // 14. once it's landed, clear the row screen and start the showcase
+              setTimeout(() => {
+                if (id !== runId) return;
+                finalScreen.classList.remove('show');
+                runShowcase(id);
+              }, 900);
+            }, holdAt);
+          }, 700);
+        }, 650);
+      });
+    }, rotateStartAt);
+  }
+
+  soulButton.addEventListener('click', () => {
+    startScreen.classList.add('hidden');
+    setTimeout(() => {
+      startScreen.style.display = 'none';
+      playAnimation();
+    }, 500);
+  });
+
+  replay.addEventListener('click', playAnimation);
+</script>
+
+</body>
+</html>
